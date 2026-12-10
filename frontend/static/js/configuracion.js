@@ -139,10 +139,68 @@ function tarjetaCorreo() {
         estado, form);
 }
 
+// ===== Claves de API: otras aplicaciones (JZCafe, Tracker360) piden facturas por /api/v1 (solo administrador) =====
+function tarjetaClavesApi() {
+    const cuerpo = el('tbody');
+    const nueva = el('p', { class: 'ayuda' });
+    const nombre = el('input', { maxlength: 80, required: true, placeholder: 'Aplicación (por ejemplo JZCafe)', 'aria-label': 'Nombre de la aplicación' });
+    const razon = el('select', { required: true, 'aria-label': 'Razón social' });
+    const punto = el('select', { required: true, 'aria-label': 'Punto de venta' });
+    const modo = el('select', { 'aria-label': 'Modo' }, el('option', { value: 'empresa' }, 'Empresa'), el('option', { value: 'prueba' }, 'Prueba (sin validez fiscal)'));
+    const crear = el('button', { type: 'submit' }, 'Crear clave');
+    async function cargarPuntos() {
+        vaciar(punto);
+        if (!razon.value) return;
+        const pvs = await api('/api/razones-sociales/' + encodeURIComponent(razon.value) + '/puntos-venta').catch(() => []);
+        for (const pv of pvs.filter(p => p.activo)) punto.append(el('option', { value: pv.id }, String(pv.numero).padStart(5, '0') + (pv.descripcion ? ' · ' + pv.descripcion : '')));
+    }
+    async function cargar() {
+        let claves;
+        try { claves = await api('/api/claves-api'); } catch (e) { vaciar(cuerpo).append(el('tr', {}, el('td', { colspan: 6, class: 'vacio' }, e.message))); return; }
+        vaciar(cuerpo);
+        if (!claves.length) cuerpo.append(el('tr', {}, el('td', { colspan: 6, class: 'vacio' }, 'Todavía no hay claves.')));
+        for (const k of claves) {
+            const revocar = el('button', { type: 'button', class: 'peligro' }, 'Revocar');
+            revocar.addEventListener('click', async () => {
+                if (!confirm('¿Revocar la clave de ' + k.nombre + '? La aplicación deja de poder facturar.')) return;
+                if (await conBoton(revocar, () => api('/api/claves-api/' + encodeURIComponent(k.id), { method: 'DELETE' }))) cargar();
+            });
+            cuerpo.append(el('tr', {},
+                el('td', {}, k.nombre, el('div', { class: 'sub mono' }, k.pista + '...')),
+                el('td', {}, k.nombre_legal, el('div', { class: 'sub mono' }, k.cuit)),
+                el('td', {}, String(k.punto_venta).padStart(5, '0')),
+                el('td', {}, k.modo),
+                el('td', { class: 'sin-corte' }, k.revocada_en ? el('span', { class: 'etiqueta error' }, 'Revocada') : k.ultimo_uso ? fechaHora(k.ultimo_uso) : 'Sin usar'),
+                el('td', { class: 'sin-corte' }, k.revocada_en ? '' : revocar)));
+        }
+    }
+    api('/api/razones-sociales').then(rss => {
+        for (const rs of rss.filter(r => r.activa)) razon.append(el('option', { value: rs.id }, rs.nombre_legal));
+        return cargarPuntos();
+    }).catch(() => {});
+    razon.addEventListener('change', cargarPuntos);
+    const form = el('form', { class: 'fila-form' }, nombre, razon, punto, modo, crear);
+    form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const d = await conBoton(crear, () => api('/api/claves-api', { method: 'POST', body: { nombre: nombre.value, razon_social_id: razon.value, modo: modo.value, punto_venta_id: punto.value } }));
+        if (!d) return;
+        nombre.value = '';
+        vaciar(nueva).append('Clave nueva (copiala ahora, no se vuelve a mostrar): ', el('code', { class: 'mono' }, d.clave));
+        cargar();
+    });
+    cargar();
+    return el('div', { class: 'tarjeta' }, el('h2', {}, 'Claves de API'),
+        el('p', { class: 'ayuda' }, 'Con una clave, otra aplicación de la Suite pide facturas a Bill por /api/v1. Cada clave factura solo con una razón social, un modo y un punto de venta. De la clave se guarda solo el hash: si se pierde, se revoca y se crea otra.'),
+        form, nueva,
+        el('div', { class: 'tabla-scroll' }, el('table', {},
+            el('thead', {}, el('tr', {}, el('th', {}, 'Aplicación'), el('th', {}, 'Razón social'), el('th', {}, 'Punto de venta'), el('th', {}, 'Modo'), el('th', {}, 'Último uso'), el('th', {}, ''))),
+            cuerpo)));
+}
+
 // ===== Pantalla Configuracion =====
 function vistaConfiguracion(contenedor) {
     vaciar(contenedor);
-    contenedor.append(tarjetaConexionTracker(), tarjetaColaTracker(), tarjetaCorreo(),
+    contenedor.append(tarjetaConexionTracker(), tarjetaColaTracker(), tarjetaClavesApi(), tarjetaCorreo(),
         el('div', { class: 'tarjeta' }, el('h2', {}, 'Dónde está cada cosa'),
             el('p', { class: 'ayuda' }, 'Razones sociales: datos fiscales, puntos de venta, certificados y parámetros de ARCA. Sucursales y Usuarios: quién trabaja dónde. Artículos: importar desde Tracker360 y precios por CSV.')));
 }

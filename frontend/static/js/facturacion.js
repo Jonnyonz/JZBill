@@ -53,11 +53,11 @@ function etiquetaStock(a) {
 }
 
 function abrirImpresion(id) {
-    window.open('/comprobantes/' + encodeURIComponent(id) + '/imprimir', '_blank', 'noopener');
+    window.open(BASE + '/comprobantes/' + encodeURIComponent(id) + '/imprimir', '_blank', 'noopener');
 }
 
 function abrirPdf(id) {
-    window.open('/comprobantes/' + encodeURIComponent(id) + '/pdf', '_blank', 'noopener');
+    window.open(BASE + '/comprobantes/' + encodeURIComponent(id) + '/pdf', '_blank', 'noopener');
 }
 
 function botonPdf(id, clase) {

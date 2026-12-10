@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 usuario: document.getElementById('login-usuario').value,
                 clave: document.getElementById('login-clave').value,
             } });
-            window.location.href = '/panel';
+            window.location.href = BASE + '/panel';
         } catch (e) {
             mostrarMensaje(e.message, 'error');
         } finally {
@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 nombre: document.getElementById('setup-nombre').value,
                 clave: document.getElementById('setup-clave').value,
             } });
-            window.location.href = '/panel';
+            window.location.href = BASE + '/panel';
         } catch (e) {
             mostrarMensaje(e.message, 'error');
         } finally {

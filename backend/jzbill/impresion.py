@@ -178,8 +178,8 @@ async def imprimir(comprobante_id: str, ctx: dict = Depends(contexto_requerido),
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(c['nombre'])} {numero}</title>
-<link rel="stylesheet" href="/static/css/impresion.css?v={__version__}">
-<script src="/static/js/impresion.js?v={__version__}" defer></script>
+<link rel="stylesheet" href="../../static/css/impresion.css?v={__version__}">
+<script src="../../static/js/impresion.js?v={__version__}" defer></script>
 </head>
 <body>
 <div class="barra-impresion"><button id="imprimir" type="button">Imprimir o guardar como PDF</button></div>

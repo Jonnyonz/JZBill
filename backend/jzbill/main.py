@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from jztech_core.security_headers import SecurityHeadersMiddleware
 from jztech_core.ui import montar_ui
 
-from jzbill import (__version__, arca_api, articulos, auditoria, auth, caja, certificados, clientes, tracker, comprobantes, contexto, correo,
+from jzbill import (__version__, api_v1, arca_api, articulos, auditoria, auth, caja, certificados, clientes, tracker, comprobantes, contexto, correo,
                     db, formularios, impresion, ofertas, razones_sociales, reportes, sucursales, tracker_cola, usuarios)
 
 logger = logging.getLogger(__name__)
@@ -102,6 +102,9 @@ app.include_router(correo.router_envios)
 app.include_router(tracker.router)
 app.include_router(tracker.router_importacion)
 app.include_router(tracker_cola.router)
+# API de integracion para otras aplicaciones de la suite: clave Bearer (api_v1.require_clave), sin sesion.
+app.include_router(api_v1.router)
+app.include_router(api_v1.router_claves)
 # Sistema visual comun de la suite: GET /jz/suite.css (paleta clara/oscura, reset, botones, badges) desde jztech-core.
 montar_ui(app)
 

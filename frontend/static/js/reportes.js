@@ -66,7 +66,7 @@ async function vistaReportes(contenedor) {
         vaciar(zona);
         ({ ventas: pintarVentas, libro: pintarLibro, rentabilidad: pintarRentabilidad, caja: pintarCaja })[actual](d);
     }
-    descargar.addEventListener('click', () => { window.location.href = '/api/reportes/' + RUTAS_REPORTES[actual] + '.csv?' + consulta(); });
+    descargar.addEventListener('click', () => { window.location.href = BASE + '/api/reportes/' + RUTAS_REPORTES[actual] + '.csv?' + consulta(); });
     for (const i of [desde, hasta, selPv, selAgrupar]) i.addEventListener('change', cargar);
 
     function pintarVentas(d) {

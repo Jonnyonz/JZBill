@@ -112,13 +112,13 @@ function cerrarMenu() {
 
 async function salir() {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* se va igual */ }
-    window.location.href = '/';
+    window.location.href = BASE + '/';
 }
 
 async function cerrarTodas() {
     if (!window.confirm('Se va a cerrar la sesión en todos los dispositivos, incluido este. ¿Continuar?')) return;
     try { await api('/api/auth/sesiones/cerrar', { method: 'POST' }); } catch (e) { /* se va igual */ }
-    window.location.href = '/';
+    window.location.href = BASE + '/';
 }
 
 // --- Barra lateral en celular (cajon) ---
@@ -251,6 +251,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         alternarLateral(false);
     }));
     document.getElementById('salir-btn').addEventListener('click', salir);
+    // Adentro de otra aplicacion de la Suite (JZCafe la muestra en /facturacion): enlace para volver a ella.
+    if (BASE) {
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const trazo = document.createElementNS(NS, 'path');
+        for (const [k, v] of Object.entries({ d: 'M19 12H5M11 6l-6 6 6 6', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) trazo.setAttribute(k, v);
+        svg.append(trazo);
+        const volver = el('a', { class: 'nav-btn', href: '/', title: 'Volver a la aplicación' }, svg, el('span', { class: 'etiqueta-nav' }, 'Volver'));
+        document.querySelector('#lateral .marca').after(volver);
+    }
     document.getElementById('abrir-lateral').addEventListener('click', () =>
         alternarLateral(!document.getElementById('lateral').classList.contains('abierta')));
     document.getElementById('fondo-lateral').addEventListener('click', () => alternarLateral(false));

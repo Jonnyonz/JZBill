@@ -82,6 +82,12 @@ class Rechazo(Exception):
         self.respuesta = respuesta
 
 
+class YaEmitido(Exception):
+    """La referencia externa ya tiene comprobante (pedido repetido de la API): se devuelve ese, sin otro CAE."""
+    def __init__(self, comprobante):
+        self.comprobante = comprobante
+
+
 def _normal(texto: str) -> str:
     return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().strip().lower()
 
@@ -189,6 +195,13 @@ async def _recuperar(url: str, cred, pv: int, tipo: int, numero: int, total: Dec
 @router.post("", status_code=201)
 async def emitir(data: ComprobanteNuevo, request: Request, ctx: dict = Depends(contexto_requerido),
                  conn: asyncpg.Connection = Depends(get_conn)):
+    return await emitir_comprobante(conn, ctx, data, client_ip(request))
+
+
+async def emitir_comprobante(conn: asyncpg.Connection, ctx: dict, data: ComprobanteNuevo, ip: str,
+                             referencia: Optional[str] = None, clave_api_id=None) -> dict:
+    """Emision. La usan la pantalla (contexto de la sesion) y la API /api/v1 (contexto de la clave, con referencia:
+    un pedido repetido con la misma referencia devuelve el comprobante ya emitido, con "repetido": true)."""
     usuario, modo = ctx["usuario"], ctx["modo"]
     if usuario["rol"] not in EMITEN:
         raise HTTPException(403, "No tiene permiso para esta acción.")
@@ -286,6 +299,15 @@ async def emitir(data: ComprobanteNuevo, request: Request, ctx: dict = Depends(c
     try:
         async with conn.transaction():
             await conn.execute("SET LOCAL lock_timeout = '20s'")
+            if referencia:
+                # Dos pedidos con la misma referencia: el segundo espera aca a que termine el primero y lo encuentra
+                # emitido. Tiene que ir antes de hablar con ARCA: un CAE pedido de mas no se puede deshacer.
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"{rs['id']}|{modo}|{referencia}")
+                repetido = await conn.fetchrow("""
+                    SELECT id, formulario_id, importe_total FROM comprobantes
+                    WHERE razon_social_id = $1 AND modo = $2 AND referencia_externa = $3""", rs["id"], modo, referencia)
+                if repetido is not None:
+                    raise YaEmitido(repetido)
             if cobro:
                 await caja.asegurar_abierta(conn, cobro)
             ultimo = await conn.fetchval("SELECT ultimo_numero FROM contadores WHERE formulario_id = $1 AND modo = $2 "
@@ -338,9 +360,9 @@ async def emitir(data: ComprobanteNuevo, request: Request, ctx: dict = Depends(c
                     receptor_doc_tipo, receptor_doc_nro, receptor_nombre, condicion_iva_receptor, moneda, cotizacion,
                     importe_neto, importe_total, cae, cae_vencimiento, observaciones_arca, parametros_version_id,
                     comprobante_ref, usuario_id, emisor_domicilio, emisor_ingresos_brutos, emisor_inicio_actividades,
-                    receptor_domicilio, condicion_venta, cliente_id)
+                    receptor_domicilio, condicion_venta, cliente_id, referencia_externa, clave_api_id)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-                        $21, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+                        $21, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
                 RETURNING id
             """, rs["id"], f["id"], modo, f["electronico"], f["codigo_arca"], f["nombre"], f["letra"], f["pv_numero"],
                 numero, hoy, data.concepto, data.servicio_desde if data.concepto in (2, 3) else None,
@@ -350,7 +372,7 @@ async def emitir(data: ComprobanteNuevo, request: Request, ctx: dict = Depends(c
                 data.moneda, Decimal(cotizacion), total, cae, vencimiento, json.dumps(observaciones),
                 vigentes["version"] if vigentes else None, asociado["id"] if asociado else None, usuario["id"],
                 emisor_domicilio, rs["ingresos_brutos"], rs["inicio_actividades"], data.receptor.domicilio.strip(),
-                data.condicion_venta, cliente_id)
+                data.condicion_venta, cliente_id, referencia, clave_api_id)
             await conn.executemany("""
                 INSERT INTO comprobante_lineas (comprobante_id, orden, descripcion, cantidad, precio_unitario, importe, articulo_id, sku,
                     precio_lista, descuento, oferta_id, oferta_detalle)
@@ -366,12 +388,16 @@ async def emitir(data: ComprobanteNuevo, request: Request, ctx: dict = Depends(c
                                            f"{f['nombre']} {f['pv_numero']:05d}-{numero:08d}", usuario["id"])
             await registrar(conn, usuario["id"], usuario["usuario"], "COMPROBANTE_EMITIDO",
                             f"{f['nombre']} {f['pv_numero']:05d}-{numero:08d}, {total} {data.moneda}, modo {modo}"
-                            + (f", CAE {cae}." if cae else "."), client_ip(request), rs["id"])
+                            + (f", CAE {cae}." if cae else "."), ip, rs["id"])
+    except YaEmitido as e:
+        if e.comprobante["formulario_id"] != f["id"] or e.comprobante["importe_total"] != total:
+            raise HTTPException(409, "Esa referencia ya se usó para otro comprobante.")
+        return {**await detalle_comprobante(conn, e.comprobante["id"]), "repetido": True}
     except Rechazo as e:
         motivos = "; ".join(f"{o['codigo']}: {o['mensaje']}" for o in (e.respuesta["observaciones"]
                                                                         + e.respuesta["errores"])) or "sin detalle"
         await registrar(conn, usuario["id"], usuario["usuario"], "COMPROBANTE_RECHAZADO",
-                        f"{f['nombre']} PV {f['pv_numero']}, modo {modo}: {motivos}"[:2000], client_ip(request), rs["id"])
+                        f"{f['nombre']} PV {f['pv_numero']}, modo {modo}: {motivos}"[:2000], ip, rs["id"])
         raise HTTPException(422, f"ARCA rechazó el comprobante (el número queda libre): {motivos}"[:1000])
     except asyncpg.LockNotAvailableError:
         raise HTTPException(503, "Otra caja está emitiendo en este punto de venta. Probá de nuevo en unos segundos.")
@@ -397,6 +423,7 @@ def _salida(c, lineas=None, pagos=None, envios=None) -> dict:
               "moneda": c["moneda"], "cotizacion": str(c["cotizacion"]), "total": str(c["importe_total"]),
               "cae": c["cae"], "cae_vencimiento": c["cae_vencimiento"].isoformat() if c["cae_vencimiento"] else None,
               "comprobante_ref": str(c["comprobante_ref"]) if c["comprobante_ref"] else None,
+              "referencia": c["referencia_externa"],
               "creado_en": c["creado_en"].isoformat()}
     if lineas is not None:
         salida["lineas"] = [{"descripcion": l["descripcion"], "cantidad": str(l["cantidad"]),

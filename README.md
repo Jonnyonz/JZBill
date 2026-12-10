@@ -154,6 +154,23 @@ Auditoría de dependencias:
 Regenerar los lockfiles: ver el encabezado de `requirements.in` y `requirements-dev.in` (siempre en Linux
 con Python 3.11).
 
+## API de integración (`/api/v1`)
+
+Para que otra aplicación de la Suite pida facturas (JZCafe lo hace al cerrar cada cuenta). Se crea una clave en
+Integraciones, Claves de API: vale para una razón social, un modo y un punto de venta, y va en cada pedido como
+`Authorization: Bearer jzb_...`.
+
+| Operación | Para qué |
+|---|---|
+| `GET /api/v1/me` | con qué trabaja la clave y si ya puede facturar (`listo`) |
+| `POST /api/v1/comprobantes` | emite una factura o una nota de crédito; `referencia` evita duplicados al reintentar |
+| `GET /api/v1/comprobantes?referencia=` y `/{id}` | consulta un comprobante de la clave |
+| `GET /api/v1/comprobantes/{id}/pdf` | el PDF |
+
+**Como módulo de otra aplicación.** Cada tag publica la imagen `ghcr.io/jonnyonz/jzbill`. JZCafe la suma a su
+propio `compose.yml` como un contenedor sin puerto publicado, por HTTP en la red interna, y muestra las pantallas
+de JZBill bajo `/facturacion/` (la interfaz usa direcciones relativas, así que funciona en cualquier prefijo).
+
 ## Contrato de la API
 
 `backend/api-snapshot.json` congela método, ruta y parámetros de cada operación. Antes de cerrar un

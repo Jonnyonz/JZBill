@@ -2,6 +2,31 @@
 
 Cambios de JZBill, del más nuevo al más viejo.
 
+## 0.14.0 - 2026-12-10
+
+JZBill como módulo de facturación de otras aplicaciones de la Suite (primero JZCafe). Trae la migración 0015.
+
+### Agregado
+- **API de integración `/api/v1`**, separada de la API de las pantallas: otra aplicación pide facturas y notas
+  de crédito con una clave (`Authorization: Bearer jzb_...`). `GET /api/v1/me` dice con qué trabaja la clave y si
+  ya puede facturar; `POST /api/v1/comprobantes` emite; `GET /api/v1/comprobantes` (por `referencia`),
+  `/{id}` y `/{id}/pdf` consultan. Sin receptor se factura a consumidor final. Las líneas van con descripción,
+  cantidad y precio: no hace falta que el artículo exista en JZBill, y esas ventas no se informan a Tracker360.
+- **Sin facturas duplicadas**: cada pedido lleva una `referencia` propia de la aplicación. Repetirlo (corte de
+  red, reintento) devuelve el comprobante ya emitido; la misma referencia con otro importe se rechaza (409).
+- **Claves de API** (Integraciones, tarjeta nueva; solo administrador): cada clave factura con una sola razón
+  social, un modo y un punto de venta. Se guarda solo su hash, se muestra una única vez y se puede revocar.
+  Crear, revocar y cada intento con una clave inválida quedan en la auditoría; los intentos fallidos se limitan
+  por IP.
+- **Imagen Docker publicada** en `ghcr.io/jonnyonz/jzbill` con cada tag. La usa JZCafe para sumar JZBill como un
+  contenedor más de su instalación; `install-docker.sh` y la instalación nativa no cambian.
+
+### Cambiado
+- **La interfaz ya no depende de estar en la raíz del dominio**: las páginas usan direcciones relativas y las
+  llamadas a la API parten de donde está servida la app. Así JZCafe la muestra adentro, en `/facturacion/`, con
+  un enlace **Volver** a la aplicación. Instalada sola funciona igual que antes.
+- El contrato (`api-snapshot.json`) suma las 8 operaciones nuevas; ninguna de las anteriores cambió.
+
 ## 0.13.0 - 2026-11-16
 
 ### Agregado

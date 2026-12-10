@@ -2,7 +2,7 @@
 // suelta, al inicio. Esc hace lo mismo. Va en archivo aparte porque la CSP no permite scripts en linea.
 function volver(ev) {
     if (ev) ev.preventDefault();
-    if (history.length > 1) history.back(); else location.href = '/';
+    if (history.length > 1) history.back(); else location.href = '../';
 }
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-volver]').forEach(e => e.addEventListener('click', volver));

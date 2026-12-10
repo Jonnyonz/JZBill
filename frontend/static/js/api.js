@@ -6,6 +6,10 @@ function csrfToken() {
     return c ? decodeURIComponent(c.slice('csrf_token='.length)) : '';
 }
 
+// Donde esta montada la app: '' en la raiz, o el prefijo cuando otra aplicacion de la Suite la muestra adentro
+// (JZCafe la sirve en /facturacion). Se deduce de la direccion de este mismo script.
+const BASE = new URL(document.currentScript.src).pathname.replace(/\/static\/js\/.*$/, '');
+
 async function api(url, opciones = {}) {
     const metodo = (opciones.method || 'GET').toUpperCase();
     const headers = { ...(opciones.headers || {}) };
@@ -15,11 +19,11 @@ async function api(url, opciones = {}) {
         body = JSON.stringify(body);
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(metodo)) headers['X-CSRF-Token'] = csrfToken();
-    const r = await fetch(url, { method: metodo, headers, body, credentials: 'same-origin' });
+    const r = await fetch(BASE + url, { method: metodo, headers, body, credentials: 'same-origin' });
     let datos = null;
     try { datos = await r.json(); } catch (e) { datos = null; }
     if (r.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/setup')) {
-        window.location.href = '/';
+        window.location.href = BASE + '/';
         throw new Error('Sesión expirada.');
     }
     if (!r.ok) throw new Error((datos && typeof datos.detail === 'string') ? datos.detail : 'Error al procesar la solicitud.');

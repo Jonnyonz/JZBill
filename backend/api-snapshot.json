@@ -6,6 +6,12 @@
       "path:planilla_id"
     ]
   },
+  "DELETE /api/claves-api/{clave_id}": {
+    "cuerpo": false,
+    "params": [
+      "path:clave_id"
+    ]
+  },
   "GET /": {
     "cuerpo": false,
     "params": []
@@ -78,6 +84,10 @@
     "params": [
       "path:planilla_id"
     ]
+  },
+  "GET /api/claves-api": {
+    "cuerpo": false,
+    "params": []
   },
   "GET /api/clientes": {
     "cuerpo": false,
@@ -305,6 +315,33 @@
       "path:usuario_id"
     ]
   },
+  "GET /api/v1/comprobantes": {
+    "cuerpo": false,
+    "params": [
+      "header:authorization",
+      "query:referencia"
+    ]
+  },
+  "GET /api/v1/comprobantes/{comprobante_id}": {
+    "cuerpo": false,
+    "params": [
+      "header:authorization",
+      "path:comprobante_id"
+    ]
+  },
+  "GET /api/v1/comprobantes/{comprobante_id}/pdf": {
+    "cuerpo": false,
+    "params": [
+      "header:authorization",
+      "path:comprobante_id"
+    ]
+  },
+  "GET /api/v1/me": {
+    "cuerpo": false,
+    "params": [
+      "header:authorization"
+    ]
+  },
   "GET /comprobantes/{comprobante_id}/imprimir": {
     "cuerpo": false,
     "params": [
@@ -417,6 +454,10 @@
     "params": [
       "path:planilla_id"
     ]
+  },
+  "POST /api/claves-api": {
+    "cuerpo": true,
+    "params": []
   },
   "POST /api/clientes": {
     "cuerpo": true,
@@ -546,6 +587,12 @@
   "POST /api/usuarios": {
     "cuerpo": true,
     "params": []
+  },
+  "POST /api/v1/comprobantes": {
+    "cuerpo": true,
+    "params": [
+      "header:authorization"
+    ]
   },
   "PUT /api/articulos/{articulo_id}": {
     "cuerpo": true,
