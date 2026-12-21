@@ -42,7 +42,15 @@
       "query:razon_social_id"
     ]
   },
+  "GET /api/auth/captcha": {
+    "cuerpo": false,
+    "params": []
+  },
   "GET /api/auth/me": {
+    "cuerpo": false,
+    "params": []
+  },
+  "GET /api/auth/mfa": {
     "cuerpo": false,
     "params": []
   },
@@ -407,7 +415,23 @@
     "cuerpo": true,
     "params": []
   },
+  "POST /api/auth/login/mfa": {
+    "cuerpo": true,
+    "params": []
+  },
   "POST /api/auth/logout": {
+    "cuerpo": false,
+    "params": []
+  },
+  "POST /api/auth/mfa/activar": {
+    "cuerpo": true,
+    "params": []
+  },
+  "POST /api/auth/mfa/desactivar": {
+    "cuerpo": true,
+    "params": []
+  },
+  "POST /api/auth/mfa/iniciar": {
     "cuerpo": false,
     "params": []
   },

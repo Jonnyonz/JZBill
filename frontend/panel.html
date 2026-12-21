@@ -6,8 +6,8 @@
     <title>JZBill - Panel</title>
     <link rel="icon" type="image/svg+xml" href="static/img/logo-jz.svg">
     <link rel="stylesheet" href="jz/suite.css?v=0.2.0">
-    <link rel="stylesheet" href="static/css/app.css?v=0.14.0">
-    <script src="static/js/tema.js?v=0.14.0"></script>
+    <link rel="stylesheet" href="static/css/app.css?v=0.15.0">
+    <script src="static/js/tema.js?v=0.15.0"></script>
 </head>
 <body class="panel">
     <div class="acento-superior"></div>
@@ -134,6 +134,11 @@
                         <div class="acciones"><button type="submit">Cambiar contraseña</button></div>
                     </form>
                 </div>
+                <div class="tarjeta" id="tarjeta-mfa">
+                    <h2>Verificación en dos pasos</h2>
+                    <p class="ayuda">Además de la contraseña, al entrar se pide un código de 6 números que genera una app en tu celular (Google Authenticator, Microsoft Authenticator, Authy u otra). Si alguien consigue tu contraseña, sin tu celular no puede entrar. Es optativa.</p>
+                    <div id="mfa-contenido"></div>
+                </div>
             </section>
         </main>
         <footer class="pie-suite">
@@ -144,18 +149,18 @@
     </div>
 
     <p id="mensaje" class="mensaje mensaje-flotante" role="alert"></p>
-    <script src="static/js/api.js?v=0.14.0"></script>
-    <script src="static/js/clientes.js?v=0.14.0"></script>
-    <script src="static/js/articulos.js?v=0.14.0"></script>
-    <script src="static/js/ofertas.js?v=0.14.0"></script>
-    <script src="static/js/facturacion.js?v=0.14.0"></script>
-    <script src="static/js/caja.js?v=0.14.0"></script>
-    <script src="static/js/reportes.js?v=0.14.0"></script>
-    <script src="static/js/admin-razones.js?v=0.14.0"></script>
-    <script src="static/js/admin-sucursales.js?v=0.14.0"></script>
-    <script src="static/js/admin-usuarios.js?v=0.14.0"></script>
-    <script src="static/js/admin-auditoria.js?v=0.14.0"></script>
-    <script src="static/js/configuracion.js?v=0.14.0"></script>
-    <script src="static/js/panel.js?v=0.14.0"></script>
+    <script src="static/js/api.js?v=0.15.0"></script>
+    <script src="static/js/clientes.js?v=0.15.0"></script>
+    <script src="static/js/articulos.js?v=0.15.0"></script>
+    <script src="static/js/ofertas.js?v=0.15.0"></script>
+    <script src="static/js/facturacion.js?v=0.15.0"></script>
+    <script src="static/js/caja.js?v=0.15.0"></script>
+    <script src="static/js/reportes.js?v=0.15.0"></script>
+    <script src="static/js/admin-razones.js?v=0.15.0"></script>
+    <script src="static/js/admin-sucursales.js?v=0.15.0"></script>
+    <script src="static/js/admin-usuarios.js?v=0.15.0"></script>
+    <script src="static/js/admin-auditoria.js?v=0.15.0"></script>
+    <script src="static/js/configuracion.js?v=0.15.0"></script>
+    <script src="static/js/panel.js?v=0.15.0"></script>
 </body>
 </html>

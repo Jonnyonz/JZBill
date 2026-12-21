@@ -26,7 +26,14 @@ async function api(url, opciones = {}) {
         window.location.href = BASE + '/';
         throw new Error('Sesión expirada.');
     }
-    if (!r.ok) throw new Error((datos && typeof datos.detail === 'string') ? datos.detail : 'Error al procesar la solicitud.');
+    if (!r.ok) {
+        const d = datos && datos.detail;
+        // detail es texto, o {msg, captcha|reiniciar} en el ingreso (captcha y segundo paso).
+        const error = new Error(typeof d === 'string' ? d : (d && typeof d.msg === 'string') ? d.msg : 'Error al procesar la solicitud.');
+        error.status = r.status;
+        error.datos = (d && typeof d === 'object') ? d : {};
+        throw error;
+    }
     return datos;
 }
 

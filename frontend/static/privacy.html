@@ -19,7 +19,7 @@
     <main class="doc">
         <a class="doc-volver" href="../" data-volver>&larr; Volver</a>
         <h1>Política de Privacidad</h1>
-        <p class="ayuda">Última actualización: noviembre de 2026.</p>
+        <p class="ayuda">Última actualización: diciembre de 2026.</p>
         <p>JZBill es un sistema de facturación electrónica que cada organización instala en su propio servidor. Esta política explica qué datos personales se tratan, para qué y qué derechos tienen las personas, conforme a la <strong>Ley 25.326 de Protección de los Datos Personales</strong>, su Decreto reglamentario 1558/2001 y las normas de la Agencia de Acceso a la Información Pública (AAIP).</p>
         <ul>
             <li><strong>Responsable de los datos:</strong> la organización que usa JZBill para facturar. Es la que decide qué datos se cargan, para qué y por cuánto tiempo, y ante quien se ejercen los derechos.</li>
@@ -28,13 +28,13 @@
 
         <h2>1. Qué datos se tratan</h2>
         <ul>
-            <li><strong>Usuarios del sistema:</strong> nombre de usuario, nombre, rol y las razones sociales, puntos de venta y sucursales a los que accede. La contraseña nunca se guarda: se guarda solo su resumen protegido con Argon2id.</li>
+            <li><strong>Usuarios del sistema:</strong> nombre de usuario, nombre, rol y las razones sociales, puntos de venta y sucursales a los que accede. La contraseña nunca se guarda: se guarda solo su resumen protegido con Argon2id. Si la persona activa la verificación en dos pasos, se guardan también la clave de su app de autenticación (cifrada) y el resumen de sus códigos de recuperación, y se cuentan los ingresos fallidos de su cuenta para pedir una verificación anti-robots.</li>
             <li><strong>Razones sociales emisoras:</strong> CUIT, nombre legal y de fantasía, condición frente al IVA, domicilio, ingresos brutos e inicio de actividades.</li>
             <li><strong>Clientes:</strong> tipo y número de documento (CUIT, CUIL o DNI), nombre, condición frente al IVA, domicilio y correo electrónico.</li>
             <li><strong>Comprobantes:</strong> una copia de los datos del receptor al momento de emitir, los importes, el CAE y el usuario que lo emitió.</li>
             <li><strong>Caja:</strong> quién abrió y cerró cada planilla y quién cargó cada movimiento.</li>
             <li><strong>Envíos por correo:</strong> a qué dirección se envió cada comprobante.</li>
-            <li><strong>Registro de auditoría:</strong> qué acción se hizo, quién, cuándo y desde qué dirección IP: ingresos correctos y fallidos, cambios de usuarios y clientes, comprobantes emitidos, rechazados y enviados, consultas al padrón de ARCA y movimientos de caja.</li>
+            <li><strong>Registro de auditoría:</strong> qué acción se hizo, quién, cuándo y desde qué dirección IP: ingresos correctos y fallidos (también los códigos de verificación errados), alta y baja de la verificación en dos pasos, cambios de usuarios y clientes, comprobantes emitidos, rechazados y enviados, consultas al padrón de ARCA y movimientos de caja.</li>
             <li><strong>Certificados digitales de ARCA</strong> y sus claves privadas, que se guardan cifrados.</li>
         </ul>
         <p>JZBill <strong>no pide ni está pensado para guardar datos sensibles</strong> (art. 2 de la Ley 25.326). La organización no debe cargarlos en campos de texto libre.</p>
@@ -78,8 +78,9 @@
         <ul>
             <li>Contraseñas protegidas con Argon2id, de al menos 10 caracteres.</li>
             <li>Sesiones guardadas en el servidor solo como resumen, y protección contra CSRF.</li>
-            <li>Límite de intentos de ingreso por usuario y por dirección IP, con bloqueo de 15 minutos.</li>
-            <li>Los certificados, sus claves privadas, la contraseña del correo y la clave de Tracker360 se guardan cifrados con AES-256-GCM, con una clave que está fuera de la base de datos. El sistema nunca los muestra.</li>
+            <li>Límite de intentos de ingreso por usuario y por dirección IP, con bloqueo de 15 minutos, y desde el segundo fallo una verificación anti-robots que resuelve el propio navegador, sin servicios de terceros.</li>
+            <li>Verificación en dos pasos optativa para cada usuario, con app de autenticación y códigos de recuperación de un solo uso.</li>
+            <li>Los certificados, sus claves privadas, la contraseña del correo, la clave de Tracker360 y la clave de la app de autenticación de cada usuario se guardan cifrados con AES-256-GCM, con una clave que está fuera de la base de datos. El sistema nunca los muestra.</li>
             <li>Acceso según el rol y limitado a las razones sociales y puntos de venta asignados a cada usuario. Los clientes son comunes a todas las razones sociales de la instalación: los puede consultar cualquier usuario.</li>
             <li>Los comprobantes emitidos y el registro de auditoría no se pueden modificar ni borrar.</li>
             <li>Copia de la base de datos antes de cada actualización.</li>

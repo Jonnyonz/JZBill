@@ -38,6 +38,7 @@ class UsuarioCambios(BaseModel):
     rol: Optional[Rol] = None
     activo: Optional[bool] = None
     clave_nueva: Optional[str] = Field(default=None, max_length=config.PASSWORD_MAX_LENGTH)
+    quitar_mfa: bool = False   # para quien perdio el celular y los codigos de recuperacion
 
 
 class Acceso(BaseModel):
@@ -62,7 +63,7 @@ def _validar_clave(clave: str) -> None:
 
 def _usuario_salida(fila) -> dict:
     return {"id": str(fila["id"]), "usuario": fila["usuario"], "nombre": fila["nombre"], "rol": fila["rol"],
-            "activo": fila["activo"]}
+            "activo": fila["activo"], "mfa": fila["mfa_secret"] is not None}
 
 
 async def _accesos_de(conn: asyncpg.Connection, usuario_id) -> list:
@@ -144,7 +145,8 @@ async def modificar(usuario_id: str, data: UsuarioCambios, request: Request, adm
     activo = objetivo["activo"] if data.activo is None else data.activo
     nombre = objetivo["nombre"] if data.nombre is None else data.nombre.strip()
     hashed = hash_password(data.clave_nueva) if data.clave_nueva is not None else None
-    cierra_sesiones = hashed is not None or (objetivo["activo"] and not activo)
+    quita_mfa = data.quitar_mfa and objetivo["mfa_secret"] is not None
+    cierra_sesiones = hashed is not None or quita_mfa or (objetivo["activo"] and not activo)
     async with conn.transaction():
         # Bloqueo de los administradores activos: dos cambios simultaneos no pueden dejar el sistema sin ninguno.
         admins = await conn.fetch(
@@ -156,9 +158,12 @@ async def modificar(usuario_id: str, data: UsuarioCambios, request: Request, adm
         fila = await conn.fetchrow("""
             UPDATE usuarios SET nombre = $2, rol = $3, activo = $4,
                    clave_hash = COALESCE($5, clave_hash),
-                   clave_cambiada_en = CASE WHEN $5::text IS NULL THEN clave_cambiada_en ELSE now() END
+                   clave_cambiada_en = CASE WHEN $5::text IS NULL THEN clave_cambiada_en ELSE now() END,
+                   mfa_secret = CASE WHEN $6 THEN NULL ELSE mfa_secret END,
+                   mfa_last_step = CASE WHEN $6 THEN NULL ELSE mfa_last_step END,
+                   mfa_recovery = CASE WHEN $6 THEN NULL ELSE mfa_recovery END
             WHERE id = $1 RETURNING *
-        """, objetivo["id"], nombre, rol, activo, hashed)
+        """, objetivo["id"], nombre, rol, activo, hashed, quita_mfa)
         if cierra_sesiones:
             await core_sessions.revoke_all_sessions_for_user(ConexionComoPool(conn), str(objetivo["id"]))
         cambios = [campo for campo, antes, ahora in (("nombre", objetivo["nombre"], nombre),
@@ -166,6 +171,8 @@ async def modificar(usuario_id: str, data: UsuarioCambios, request: Request, adm
                                                      ("activo", objetivo["activo"], activo)) if antes != ahora]
         if hashed is not None:
             cambios.append("contraseña")
+        if quita_mfa:
+            cambios.append("verificación en dos pasos quitada")
         if cambios:
             detalle = f"{objetivo['usuario']}: " + ", ".join(cambios) + "."
             if cierra_sesiones:

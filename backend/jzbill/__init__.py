@@ -1,3 +1,3 @@
 """JZBill: facturador electronico para Argentina (ARCA), modulo de JZTech Suite."""
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"

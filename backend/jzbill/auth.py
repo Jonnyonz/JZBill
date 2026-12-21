@@ -6,12 +6,14 @@ lo verifica para todas las rutas de la app."""
 
 from datetime import datetime, timedelta, timezone
 import logging
+import re
 import secrets
 import uuid
 from typing import Optional
 
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from jztech_core import altcha, mfa
 from jztech_core import sessions as core_sessions
 from jztech_core.csrf import enforce_csrf, generate_csrf_token
 from jztech_core.net import real_ip
@@ -19,12 +21,20 @@ from jztech_core.passwords import hash_password, needs_rehash, verify_password
 from jztech_core.setup_flow import verify_setup_token
 from pydantic import BaseModel, Field
 
-from jzbill import config
+from jzbill import cifrado, config
 from jzbill.db import ConexionComoPool, get_conn
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
+
+# Firma de los desafios del captcha y de los tickets del segundo paso. En memoria: la app corre en un solo proceso
+# (--workers 1) y al reiniciar solo vencen los ingresos a medio hacer.
+# ponytail: con varios procesos habria que guardarla fuera (archivo junto a SECRETS_KEY_FILE).
+_CLAVE_FIRMA = secrets.token_hex(32)
+EMISOR_MFA = "JZBill"
+_SECRETO_RE = re.compile(r"^[A-Z2-7]{32}$")
+_VENCIDO = {"msg": "El ingreso venció. Volvé a escribir tu usuario y contraseña.", "reiniciar": True}
 
 CSRF_COOKIE = "csrf_token"
 _CSRF_SUJETO = "jzbill-csrf"
@@ -152,6 +162,23 @@ class SetupInput(BaseModel):
 class LoginInput(BaseModel):
     usuario: str = Field(max_length=50)
     clave: str = _CLAVE
+    captcha: Optional[str] = Field(default=None, max_length=2000)
+
+
+class MfaLoginInput(BaseModel):
+    ticket: str = Field(max_length=300)
+    codigo: str = Field(max_length=20)
+
+
+class MfaActivarInput(BaseModel):
+    secreto: str = Field(max_length=64)
+    codigo: str = Field(max_length=20)
+    clave: str = _CLAVE
+
+
+class MfaBajaInput(BaseModel):
+    codigo: str = Field(max_length=20)
+    clave: str = _CLAVE
 
 
 class CambioClaveInput(BaseModel):
@@ -193,24 +220,105 @@ async def setup_admin(data: SetupInput, request: Request, response: Response,
     return {"usuario": usuario}
 
 
+@router.get("/captcha")
+async def captcha():
+    """Desafio de prueba de trabajo (formato ALTCHA). Lo resuelve solo el navegador, sin terceros."""
+    return altcha.create_challenge(_CLAVE_FIRMA)
+
+
+async def _intentos_vigentes(conn: asyncpg.Connection, clave: str) -> int:
+    """Intentos que hoy cuenta _reservar_intento para esa clave, sin sumar uno."""
+    n = await conn.fetchval("""
+        SELECT CASE WHEN bloqueado_hasta IS NOT NULL AND bloqueado_hasta <= now() THEN 0
+                    WHEN bloqueado_hasta IS NULL AND ultimo_intento <= now() - $2::interval THEN 0
+                    ELSE intentos END
+        FROM login_limites WHERE clave = $1""", clave, timedelta(minutes=config.LOCKOUT_MINUTES))
+    return n or 0
+
+
+async def _entrar(conn: asyncpg.Connection, response: Response, fila, ip: str, detalle: str) -> dict:
+    await conn.execute("UPDATE usuarios SET fallos_login = 0 WHERE id = $1", fila["id"])
+    await _iniciar_sesion(conn, response, fila["id"])
+    await registrar(conn, fila["id"], fila["usuario"], "LOGIN", detalle, ip)
+    return {"usuario": fila["usuario"]}
+
+
 @router.post("/login")
 async def login(data: LoginInput, request: Request, response: Response, conn: asyncpg.Connection = Depends(get_conn)):
     usuario = _normalizar_usuario(data.usuario)
     ip = client_ip(request)
     clave_ip = f"ip|{ip}"[:255]
     clave_usuario = f"u|{ip}|{usuario}"[:255]
+    fila = await conn.fetchrow(
+        "SELECT id, usuario, clave_hash, activo, fallos_login, mfa_secret FROM usuarios WHERE usuario = $1", usuario)
+    # Captcha desde el segundo fallo de esta IP con este usuario o de la cuenta (desde cualquier IP). Se decide ANTES
+    # de contar el intento: pedirlo no gasta intentos, y un usuario inexistente se comporta igual que uno real.
+    pide = (await _intentos_vigentes(conn, clave_usuario) >= altcha.UMBRAL_FALLOS
+            or (fila is not None and fila["fallos_login"] >= altcha.UMBRAL_FALLOS))
+    if pide and not altcha.verify_solution(_CLAVE_FIRMA, data.captcha):
+        raise HTTPException(400, {"msg": "Verificación requerida.", "captcha": True})
     await _reservar_intento(conn, clave_ip, config.MAX_LOGIN_ATTEMPTS_IP)
     await _reservar_intento(conn, clave_usuario, config.MAX_LOGIN_ATTEMPTS)
-    fila = await conn.fetchrow("SELECT id, usuario, clave_hash, activo FROM usuarios WHERE usuario = $1", usuario)
     if not _verificar_o_simular(data.clave, fila["clave_hash"] if fila else None) or not fila["activo"]:
+        if fila:
+            await conn.execute("UPDATE usuarios SET fallos_login = fallos_login + 1 WHERE id = $1", fila["id"])
         await registrar(conn, fila["id"] if fila else None, usuario or "?", "LOGIN_FALLIDO", "Intento de acceso fallido.", ip)
         raise HTTPException(401, "Usuario o contraseña incorrectos.")
     await _intento_correcto(conn, clave_usuario, clave_ip)
     if needs_rehash(fila["clave_hash"]):
         await conn.execute("UPDATE usuarios SET clave_hash = $1 WHERE id = $2", hash_password(data.clave), fila["id"])
-    await _iniciar_sesion(conn, response, fila["id"])
-    await registrar(conn, fila["id"], fila["usuario"], "LOGIN", "Inicio de sesión.", ip)
-    return {"usuario": fila["usuario"]}
+    if fila["mfa_secret"] is not None:
+        # Contraseña correcta, falta el codigo: todavia sin sesion.
+        return {"mfa": True, "ticket": mfa.make_ticket(_CLAVE_FIRMA, str(fila["id"]))}
+    return await _entrar(conn, response, fila, ip, "Inicio de sesión.")
+
+
+def _secreto_de(fila) -> str:
+    return cifrado.descifrar(fila["mfa_secret"], f"mfa:{fila['id']}").decode("ascii")
+
+
+async def _consumir_codigo(conn: asyncpg.Connection, fila, codigo: str) -> Optional[str]:
+    """Valida el codigo (de la app o de recuperacion) y lo gasta con un UPDATE condicional: el mismo codigo en dos
+    pedidos simultaneos entra una sola vez. Devuelve 'app', 'recuperacion' o None."""
+    paso = mfa.verify_totp(_secreto_de(fila), codigo, fila["mfa_last_step"])
+    if paso is not None:
+        ok = await conn.fetchval("UPDATE usuarios SET mfa_last_step = $2 WHERE id = $1 "
+                                 "AND (mfa_last_step IS NULL OR mfa_last_step < $2) RETURNING 1", fila["id"], paso)
+        return "app" if ok else None
+    restantes = mfa.use_recovery_code(codigo, mfa.load_recovery(fila["mfa_recovery"]))
+    if restantes is not None:
+        ok = await conn.fetchval("UPDATE usuarios SET mfa_recovery = $2 WHERE id = $1 AND mfa_recovery = $3 RETURNING 1",
+                                 fila["id"], mfa.dump_recovery(restantes), fila["mfa_recovery"])
+        return "recuperacion" if ok else None
+    return None
+
+
+@router.post("/login/mfa")
+async def login_mfa(data: MfaLoginInput, request: Request, response: Response,
+                    conn: asyncpg.Connection = Depends(get_conn)):
+    ip = client_ip(request)
+    uid = mfa.read_ticket(_CLAVE_FIRMA, data.ticket)
+    try:
+        uid = uuid.UUID(uid) if uid else None
+    except ValueError:
+        uid = None
+    if uid is None:
+        raise HTTPException(400, _VENCIDO)
+    clave_limite = f"mfa|{uid}"
+    await _reservar_intento(conn, clave_limite, config.MAX_LOGIN_ATTEMPTS)
+    fila = await conn.fetchrow("SELECT id, usuario, activo, mfa_secret, mfa_last_step, mfa_recovery "
+                               "FROM usuarios WHERE id = $1", uid)
+    if fila is None or not fila["activo"] or fila["mfa_secret"] is None:
+        raise HTTPException(400, _VENCIDO)
+    tipo = await _consumir_codigo(conn, fila, data.codigo.strip())
+    if not tipo:
+        await conn.execute("UPDATE usuarios SET fallos_login = fallos_login + 1 WHERE id = $1", fila["id"])
+        await registrar(conn, fila["id"], fila["usuario"], "MFA_FALLIDO", "Código de verificación incorrecto.", ip)
+        raise HTTPException(401, "Código incorrecto.")
+    await conn.execute("DELETE FROM login_limites WHERE clave = $1", clave_limite)
+    detalle = "Inicio de sesión con verificación en dos pasos" + (
+        " (código de recuperación)." if tipo == "recuperacion" else ".")
+    return await _entrar(conn, response, fila, ip, detalle)
 
 
 @router.post("/logout")
@@ -264,3 +372,74 @@ async def cambiar_clave(data: CambioClaveInput, request: Request, response: Resp
 @router.get("/me")
 async def me(usuario: dict = Depends(require_usuario)):
     return {"usuario": usuario["usuario"], "nombre": usuario["nombre"], "rol": usuario["rol"]}
+
+
+# --- Verificacion en dos pasos: optativa, cada usuario la activa si quiere (viene apagada) ---
+async def _clave_propia_ok(conn: asyncpg.Connection, usuario: dict, clave: str, ip: str) -> None:
+    clave_limite = f"clave|{usuario['id']}"
+    await _reservar_intento(conn, clave_limite, config.MAX_LOGIN_ATTEMPTS)
+    hash_actual = await conn.fetchval("SELECT clave_hash FROM usuarios WHERE id = $1", usuario["id"])
+    if not _verificar_o_simular(clave, hash_actual):
+        await registrar(conn, usuario["id"], usuario["usuario"], "CLAVE_FALLIDA",
+                        "Verificación en dos pasos: la contraseña no coincide.", ip)
+        raise HTTPException(400, "La contraseña no es correcta.")
+    await conn.execute("DELETE FROM login_limites WHERE clave = $1", clave_limite)
+
+
+@router.get("/mfa")
+async def mfa_estado(usuario: dict = Depends(require_usuario), conn: asyncpg.Connection = Depends(get_conn)):
+    fila = await conn.fetchrow("SELECT mfa_secret, mfa_recovery FROM usuarios WHERE id = $1", usuario["id"])
+    return {"activo": fila["mfa_secret"] is not None, "codigos_restantes": len(mfa.load_recovery(fila["mfa_recovery"]))}
+
+
+@router.post("/mfa/iniciar")
+async def mfa_iniciar(usuario: dict = Depends(require_usuario)):
+    """Secreto nuevo + QR. No se guarda hasta confirmar un codigo en /mfa/activar."""
+    secreto = mfa.new_secret()
+    uri = mfa.otpauth_uri(secreto, usuario["usuario"], EMISOR_MFA)
+    return {"secreto": secreto, "qr": mfa.qr_svg(uri), "uri": uri}
+
+
+@router.post("/mfa/activar")
+async def mfa_activar(data: MfaActivarInput, request: Request, response: Response,
+                      usuario: dict = Depends(require_usuario), conn: asyncpg.Connection = Depends(get_conn)):
+    ip = client_ip(request)
+    secreto = data.secreto.strip().upper()
+    if not _SECRETO_RE.match(secreto):
+        raise HTTPException(400, "Clave de la app inválida. Empezá de nuevo.")
+    await _clave_propia_ok(conn, usuario, data.clave, ip)
+    paso = mfa.verify_totp(secreto, data.codigo.strip())
+    if paso is None:
+        raise HTTPException(400, "El código no coincide. Revisá la hora del celular y probá con el código nuevo.")
+    codigos, hashes = mfa.new_recovery_codes()
+    guardado = cifrado.cifrar(secreto.encode("ascii"), f"mfa:{usuario['id']}")
+    async with conn.transaction():
+        hecho = await conn.fetchval(
+            "UPDATE usuarios SET mfa_secret = $2, mfa_last_step = $3, mfa_recovery = $4 "
+            "WHERE id = $1 AND mfa_secret IS NULL RETURNING 1",
+            usuario["id"], guardado, paso, mfa.dump_recovery(hashes))
+        if not hecho:
+            raise HTTPException(409, "La verificación en dos pasos ya está activa.")
+        # Cierra las sesiones de los otros dispositivos y abre una nueva en este.
+        await core_sessions.revoke_all_sessions_for_user(ConexionComoPool(conn), str(usuario["id"]))
+        await registrar(conn, usuario["id"], usuario["usuario"], "MFA_ACTIVADA",
+                        "Verificación en dos pasos activada; se cerraron las demás sesiones.", ip)
+    await _iniciar_sesion(conn, response, usuario["id"])
+    return {"codigos": codigos}
+
+
+@router.post("/mfa/desactivar")
+async def mfa_desactivar(data: MfaBajaInput, request: Request, usuario: dict = Depends(require_usuario),
+                         conn: asyncpg.Connection = Depends(get_conn)):
+    ip = client_ip(request)
+    await _clave_propia_ok(conn, usuario, data.clave, ip)
+    fila = await conn.fetchrow("SELECT id, mfa_secret, mfa_last_step, mfa_recovery FROM usuarios WHERE id = $1",
+                               usuario["id"])
+    if fila["mfa_secret"] is None:
+        return {"activo": False}
+    if not await _consumir_codigo(conn, fila, data.codigo.strip()):
+        raise HTTPException(400, "Código incorrecto.")
+    await conn.execute("UPDATE usuarios SET mfa_secret = NULL, mfa_last_step = NULL, mfa_recovery = NULL WHERE id = $1",
+                       usuario["id"])
+    await registrar(conn, usuario["id"], usuario["usuario"], "MFA_DESACTIVADA", "Verificación en dos pasos desactivada.", ip)
+    return {"activo": False}

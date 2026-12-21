@@ -43,6 +43,9 @@ RUTAS_PUBLICAS = [
     "/api/auth/setup/status",
     "/api/auth/setup/admin",
     "/api/auth/login",
+    "/api/auth/login/mfa",   # segundo paso: lo autoriza el ticket firmado que da /login, no una sesion
+    "/api/auth/captcha",     # desafio del captcha (sin datos)
+    "/jz/seguridad.js",      # script del captcha (jztech-core), sin datos
 ]
 
 

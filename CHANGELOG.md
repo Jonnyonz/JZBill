@@ -2,6 +2,28 @@
 
 Cambios de JZBill, del más nuevo al más viejo.
 
+## 0.15.0 - 2026-12-21
+
+Verificación en dos pasos y captcha. Trae la migración 0016.
+
+### Agregado
+- **Verificación en dos pasos (optativa, por usuario).** Viene apagada. Cada usuario la activa en **Mi cuenta**:
+  escanea el QR con una app de autenticación (Google Authenticator, Microsoft Authenticator, Authy...), confirma
+  con un código y su contraseña, y recibe 8 códigos de recuperación de un solo uso. Activarla cierra las sesiones de
+  los demás dispositivos; apagarla pide código y contraseña. Al ingresar, después de la contraseña se pide el código
+  (o uno de recuperación); cada código sirve una sola vez. La clave de la app se guarda **cifrada** con la clave
+  maestra (`SECRETS_KEY_FILE`), como los certificados; los códigos de recuperación, solo como resumen.
+- **El administrador puede quitarla** desde Usuarios (casilla "Quitar la verificación en dos pasos") a quien perdió
+  el celular y los códigos; se le cierran las sesiones. El listado marca con "2 pasos" quién la tiene.
+- **Captcha tras dos fallos.** Desde el segundo ingreso fallido (de esa IP con ese usuario, o de la cuenta desde
+  cualquier lugar) el servidor pide una prueba de trabajo que resuelve el navegador solo, sin terceros (formato
+  ALTCHA, de jztech-core). Pedirla no gasta intentos; los límites y el bloqueo de 15 minutos siguen igual.
+- Auditoría: `MFA_ACTIVADA`, `MFA_DESACTIVADA`, `MFA_FALLIDO`; el ingreso con código de recuperación queda anotado.
+- Rutas nuevas: `GET /api/auth/captcha` y `POST /api/auth/login/mfa` (públicas, la segunda autorizada por un ticket
+  firmado de 5 minutos), `GET /api/auth/mfa`, `POST /api/auth/mfa/iniciar|activar|desactivar`; `PUT /api/usuarios/{id}`
+  acepta `quitar_mfa`. Contrato (`api-snapshot.json`) actualizado a propósito: solo operaciones nuevas.
+- jztech-core 0.3.0. Sin dependencias nuevas (segno ya estaba).
+
 ## 0.14.0 - 2026-12-10
 
 JZBill como módulo de facturación de otras aplicaciones de la Suite (primero JZCafe). Trae la migración 0015.

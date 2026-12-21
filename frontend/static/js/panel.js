@@ -221,7 +221,71 @@ async function mostrarVersion() {
     } catch (e) { /* el pie queda sin version */ }
 }
 
+// Verificacion en dos pasos (optativa): estado, alta con QR y codigos de recuperacion, baja con codigo y contraseña.
+async function vistaMfa() {
+    const caja = document.getElementById('mfa-contenido');
+    let estado;
+    try { estado = await api('/api/auth/mfa'); } catch (e) { return; }
+    const campoClave = (id) => el('label', {}, 'Tu contraseña',
+        el('input', { id, type: 'password', required: true, maxlength: 128, autocomplete: 'current-password' }));
+    if (estado.activo) {
+        const n = estado.codigos_restantes;
+        const form = el('form', { autocomplete: 'off' },
+            el('p', {}, el('span', { class: 'etiqueta ok' }, 'Activada'), ' ',
+                n === 1 ? 'Te queda 1 código de recuperación.' : `Te quedan ${n} códigos de recuperación.`),
+            el('p', { class: 'ayuda' }, 'Para apagarla, escribí un código de la app (o uno de recuperación) y tu contraseña.'),
+            el('label', {}, 'Código', el('input', { id: 'mfa-baja-codigo', required: true, maxlength: 11, autocomplete: 'one-time-code' })),
+            campoClave('mfa-baja-clave'),
+            el('div', { class: 'acciones' }, el('button', { type: 'submit', class: 'peligro' }, 'Desactivar')));
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const r = await conBoton(form.querySelector('button'), () => api('/api/auth/mfa/desactivar', { method: 'POST', body: {
+                codigo: document.getElementById('mfa-baja-codigo').value.trim(), clave: document.getElementById('mfa-baja-clave').value } }));
+            if (r) { mostrarMensaje('Verificación en dos pasos desactivada.', 'ok'); vistaMfa(); }
+        });
+        caja.replaceChildren(form);
+        return;
+    }
+    const empezar = el('button', { type: 'button' }, 'Activar');
+    empezar.addEventListener('click', async () => {
+        const ini = await conBoton(empezar, () => api('/api/auth/mfa/iniciar', { method: 'POST' }));
+        if (!ini) return;
+        // El QR es un SVG que arma el servidor con segno: solo rectangulos, sin texto del usuario.
+        const qr = el('div', { class: 'mfa-qr' });
+        qr.innerHTML = ini.qr;
+        const form = el('form', { autocomplete: 'off' },
+            el('p', {}, '1. En la app del celular, agregá una cuenta escaneando este código:'), qr,
+            el('p', {}, 'Si estás en el celular, ', el('a', { href: ini.uri }, 'tocá acá para abrirlo en la app'), ', o escribí esta clave a mano:'),
+            el('p', { class: 'mono mfa-clave' }, ini.secreto.match(/.{1,4}/g).join(' ')),
+            el('label', {}, '2. Código que muestra la app',
+                el('input', { id: 'mfa-alta-codigo', required: true, inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code' })),
+            campoClave('mfa-alta-clave'),
+            el('div', { class: 'acciones' },
+                el('button', { type: 'button', class: 'secundario', onclick: () => vistaMfa() }, 'Cancelar'),
+                el('button', { type: 'submit' }, 'Confirmar y activar')));
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const r = await conBoton(form.querySelector('button[type=submit]'), () => api('/api/auth/mfa/activar', { method: 'POST', body: {
+                secreto: ini.secreto, codigo: document.getElementById('mfa-alta-codigo').value.trim(),
+                clave: document.getElementById('mfa-alta-clave').value } }));
+            if (!r) return;
+            const listo = el('button', { type: 'button' }, 'Ya los guardé');
+            listo.addEventListener('click', () => { mostrarMensaje('Verificación en dos pasos activada.', 'ok'); vistaMfa(); });
+            caja.replaceChildren(
+                el('p', {}, el('span', { class: 'etiqueta ok' }, 'Activada')),
+                el('p', {}, el('strong', {}, 'Guardá estos códigos de recuperación'),
+                    ' (anotalos o sacales una foto y guardala fuera del celular). Si perdés el celular, cada uno sirve una sola vez en lugar del código de la app. No se vuelven a mostrar.'),
+                el('ul', { class: 'mono mfa-lista' }, r.codigos.map(c => el('li', {}, c))),
+                el('div', { class: 'acciones' }, listo));
+        });
+        caja.replaceChildren(form);
+        document.getElementById('mfa-alta-codigo').focus();
+    });
+    caja.replaceChildren(el('p', {}, el('span', { class: 'etiqueta neutra' }, 'Apagada')), el('div', { class: 'acciones' }, empezar));
+}
+
 function prepararCuenta() {
+    vistaMfa();
     const form = document.getElementById('form-clave');
     form.addEventListener('submit', async (ev) => {
         ev.preventDefault();

@@ -38,7 +38,8 @@ async function vistaUsuarios(contenedor, elegidoId) {
             el('td', { class: 'mono' }, u.usuario),
             el('td', {}, u.nombre),
             el('td', {}, ROLES[u.rol]),
-            el('td', {}, u.activo ? el('span', { class: 'etiqueta ok' }, 'Activo') : el('span', { class: 'etiqueta neutra' }, 'Inactivo')));
+            el('td', {}, u.activo ? el('span', { class: 'etiqueta ok' }, 'Activo') : el('span', { class: 'etiqueta neutra' }, 'Inactivo'),
+                u.mfa ? ' ' : null, u.mfa ? el('span', { class: 'etiqueta ok', title: 'Verificación en dos pasos activa' }, '2 pasos') : null));
         fila.addEventListener('click', () => vistaUsuarios(contenedor, u.id));
         cuerpo.append(fila);
     }
@@ -68,13 +69,16 @@ async function detalleUsuario(contenedor, usuarioId) {
             esYo ? null : el('label', {}, 'Resetear contraseña (opcional)',
                 el('input', { name: 'clave_nueva', type: 'password', minlength: 10, maxlength: 128, autocomplete: 'new-password' }))),
         el('label', { class: 'casilla' }, el('input', { type: 'checkbox', name: 'activo', checked: u.activo }), 'Activo'),
-        el('p', { class: 'ayuda' }, 'Resetear la contraseña o desactivar al usuario cierra todas sus sesiones.'),
+        (u.mfa && !esYo) ? el('label', { class: 'casilla' }, el('input', { type: 'checkbox', name: 'quitar_mfa' }),
+            'Quitar la verificación en dos pasos (perdió el celular y los códigos de recuperación)') : null,
+        el('p', { class: 'ayuda' }, 'Resetear la contraseña, quitar la verificación en dos pasos o desactivar al usuario cierra todas sus sesiones.'),
         el('div', { class: 'acciones' }, el('button', { type: 'submit' }, 'Guardar cambios')));
     form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const f = form.elements;
         const cuerpo = { nombre: f.nombre.value, rol: f.rol.value, activo: f.activo.checked };
         if (f.clave_nueva && f.clave_nueva.value) cuerpo.clave_nueva = f.clave_nueva.value;
+        if (f.quitar_mfa && f.quitar_mfa.checked) cuerpo.quitar_mfa = true;
         const r = await conBoton(form.querySelector('button[type=submit]'), () => api(`/api/usuarios/${encodeURIComponent(u.id)}`, { method: 'PUT', body: cuerpo }));
         if (r) {
             mostrarMensaje('Cambios guardados.', 'ok');

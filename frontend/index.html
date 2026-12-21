@@ -6,8 +6,8 @@
     <title>JZBill - Acceso</title>
     <link rel="icon" type="image/svg+xml" href="static/img/logo-jz.svg">
     <link rel="stylesheet" href="jz/suite.css?v=0.2.0">
-    <link rel="stylesheet" href="static/css/app.css?v=0.14.0">
-    <script src="static/js/tema.js?v=0.14.0"></script>
+    <link rel="stylesheet" href="static/css/app.css?v=0.15.0">
+    <script src="static/js/tema.js?v=0.15.0"></script>
 </head>
 <body class="centrado">
     <div class="acento-superior"></div>
@@ -28,6 +28,17 @@
             <button type="submit">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 Ingresar
+            </button>
+        </form>
+
+        <form id="form-mfa" class="oculto" autocomplete="off">
+            <h2>Verificación en dos pasos</h2>
+            <p class="ayuda ayuda-centrada">Escribí el código de 6 números de tu app de autenticación. Si perdiste el celular, usá uno de tus códigos de recuperación (xxxxx-xxxxx).</p>
+            <input id="mfa-codigo" inputmode="numeric" placeholder="Código" aria-label="Código" required maxlength="11" autocomplete="one-time-code">
+            <button type="submit">Verificar</button>
+            <button type="button" id="mfa-volver" class="secundario">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Volver
             </button>
         </form>
 
@@ -52,7 +63,8 @@
         <span>Powered by <a href="https://jztech.com.ar" target="_blank" rel="noopener noreferrer">JZ Tech Solutions</a></span>
         <span><a href="static/privacy.html">Privacidad</a> &middot; <a href="static/terms.html">Términos</a></span>
     </footer>
-    <script src="static/js/api.js?v=0.14.0"></script>
-    <script src="static/js/index.js?v=0.14.0"></script>
+    <script src="jz/seguridad.js?v=0.3.0"></script>
+    <script src="static/js/api.js?v=0.15.0"></script>
+    <script src="static/js/index.js?v=0.15.0"></script>
 </body>
 </html>
